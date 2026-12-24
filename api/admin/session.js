@@ -142,5 +142,34 @@ export default async function handler(req, res) {
     }
   }
 
+  if (req.method === 'DELETE') {
+    try {
+      const body = await readBody(req);
+      const sessionId = String(body.sessionId || '').trim();
+      const pin = String(body.pin || '').trim();
+
+      if (pin !== '1234') {
+        return json(res, 403, { error: 'Wrong PIN.' });
+      }
+      if (!sessionId) {
+        return json(res, 400, { error: 'Missing sessionId.' });
+      }
+
+      await sql`DELETE FROM checkins WHERE session_id = ${sessionId}`.catch(() => {});
+      await sql`DELETE FROM expected_roster WHERE session_id = ${sessionId}`.catch(() => {});
+      const [deleted] = await sql`
+        DELETE FROM sessions
+        WHERE id = ${sessionId}
+        RETURNING id
+      `;
+
+      if (!deleted) return json(res, 404, { error: 'Session not found.' });
+      return json(res, 200, { ok: true, deletedId: deleted.id });
+    } catch (err) {
+      console.error('session DELETE error:', err);
+      return json(res, 500, { error: 'Failed to delete session.' });
+    }
+  }
+
   return json(res, 405, { error: 'Method not allowed' });
 }
